@@ -8,7 +8,7 @@ import (
 
 	"github.com/cybozu-go/log"
 	"github.com/cybozu-go/netutil"
-	"github.com/cybozu-go/well"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/cybozu-go/placemat/v2/pkg/dcnet"
 	"github.com/cybozu-go/placemat/v2/pkg/types"
@@ -105,11 +105,13 @@ func (c *cluster) Setup(ctx context.Context, r *vm.Runtime) error {
 
 	var mu sync.Mutex
 
-	env := well.NewEnvironment(ctx)
+	// VMs and servers run in g, so that all of them are stopped when one of them fails.
+	g, gctx := errgroup.WithContext(ctx)
+
+	var setupGroup errgroup.Group
 	for _, n := range c.nodes {
-		env.Go(func(ctx2 context.Context) error {
-			// reference the original context because ctx2 will soon be cancelled.
-			vm, serial, err := n.Setup(ctx, r, mtu, nodeCh)
+		setupGroup.Go(func() error {
+			vm, serial, err := n.Setup(gctx, r, mtu, nodeCh)
 			if err != nil {
 				return err
 			}
@@ -119,8 +121,7 @@ func (c *cluster) Setup(ctx context.Context, r *vm.Runtime) error {
 			return nil
 		})
 	}
-	env.Stop()
-	err = env.Wait()
+	err = setupGroup.Wait()
 	defer func() {
 		for _, vm := range c.vms {
 			vm.Cleanup()
@@ -131,8 +132,9 @@ func (c *cluster) Setup(ctx context.Context, r *vm.Runtime) error {
 	}
 
 	bmcServer := vm.NewBMCServer(c.vms, c.networks, nodeCh)
-	env = well.NewEnvironment(ctx)
-	env.Go(bmcServer.Start)
+	g.Go(func() error {
+		return bmcServer.Start(gctx)
+	})
 
 	for _, spec := range c.netNSSpecs {
 		netNs, err := dcnet.NewNetNS(spec)
@@ -141,14 +143,13 @@ func (c *cluster) Setup(ctx context.Context, r *vm.Runtime) error {
 		}
 		c.netNss = append(c.netNss, netNs)
 
-		n := netNs
-		env.Go(func(ctx context.Context) error {
-			return n.Setup(ctx, mtu, r.Force)
+		g.Go(func() error {
+			return netNs.Setup(gctx, mtu, r.Force)
 		})
 	}
 
 	for _, vm := range c.vms {
-		env.Go(func(ctx context.Context) error {
+		g.Go(func() error {
 			return vm.Wait()
 		})
 	}
@@ -168,16 +169,11 @@ func (c *cluster) Setup(ctx context.Context, r *vm.Runtime) error {
 		})
 	}
 	apiServer := newAPIServer(c, r)
-	if err := apiServer.start(ctx, listener); err != nil {
-		return err
-	}
+	g.Go(func() error {
+		return apiServer.start(gctx, listener)
+	})
 
-	env.Stop()
-	if err := env.Wait(); err != nil {
-		return err
-	}
-
-	return nil
+	return g.Wait()
 }
 
 func (c *cluster) cleanup() {

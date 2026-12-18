@@ -5,10 +5,11 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"syscall"
 
 	"github.com/cybozu-go/log"
-	"github.com/cybozu-go/well"
 	"github.com/gin-gonic/gin"
 
 	"github.com/cybozu-go/placemat/v2/pkg/placemat"
@@ -17,11 +18,6 @@ import (
 )
 
 func subMain(args []string) error {
-	err := well.LogConfig{}.Apply()
-	if err != nil {
-		log.ErrorExit(err)
-	}
-
 	if !config.debug {
 		gin.SetMode(gin.ReleaseMode)
 	}
@@ -73,11 +69,15 @@ func run(yamls []string) error {
 		return err
 	}
 
-	well.Go(func(ctx context.Context) error {
-		return cluster.Setup(ctx, r)
-	})
-	well.Stop()
-	return well.Wait()
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	err = cluster.Setup(ctx, r)
+	if ctx.Err() != nil {
+		// Report the signal as an error, as well did.
+		return context.Cause(ctx)
+	}
+	return err
 }
 
 func loadClusterFromFile(p string) (*types.ClusterSpec, error) {

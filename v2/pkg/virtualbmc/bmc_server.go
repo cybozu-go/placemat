@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/cybozu-go/log"
-	"github.com/cybozu-go/well"
 	"github.com/gin-gonic/gin"
 )
 
@@ -35,10 +34,9 @@ const (
 
 // StartIPMIServer starts an ipmi server that handles RMCP requests
 func StartIPMIServer(ctx context.Context, conn net.PacketConn, machine Machine) error {
-	go func() {
-		<-ctx.Done()
-		conn.Close()
-	}()
+	defer conn.Close()
+	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	defer stop()
 
 	session := newRMCPPlusSessionHolder()
 	bmcUser := newBMCUserHolder()
@@ -71,10 +69,8 @@ func StartIPMIServer(ctx context.Context, conn net.PacketConn, machine Machine) 
 
 // StartRedfishServer starts a redfish server
 func StartRedfishServer(ctx context.Context, listener net.Listener, machine Machine) error {
-	serv := &well.HTTPServer{
-		Server: &http.Server{
-			Handler: prepareRouter(machine),
-		},
+	serv := &http.Server{
+		Handler: prepareRouter(machine),
 	}
 
 	certPem, keyPem, err := generateCertificate("placemat.com", 36500*24*time.Hour)
@@ -82,11 +78,8 @@ func StartRedfishServer(ctx context.Context, listener net.Listener, machine Mach
 		return fmt.Errorf("failed to generate certificate: %w", err)
 	}
 
-	go func() {
-		<-ctx.Done()
-		listener.Close()
-		serv.Close()
-	}()
+	stop := context.AfterFunc(ctx, func() { serv.Close() })
+	defer stop()
 
 	cert, err := tls.X509KeyPair(certPem, keyPem)
 	if err != nil {
@@ -95,7 +88,7 @@ func StartRedfishServer(ctx context.Context, listener net.Listener, machine Mach
 
 	cfg := &tls.Config{Certificates: []tls.Certificate{cert}}
 	tlsListener := tls.NewListener(listener, cfg)
-	if err := serv.Server.Serve(tlsListener); err != nil {
+	if err := serv.Serve(tlsListener); err != nil {
 		log.Error("failed to serve TLS", map[string]any{
 			log.FnError: err,
 		})
