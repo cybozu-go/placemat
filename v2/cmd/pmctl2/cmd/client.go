@@ -5,15 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-
-	"github.com/cybozu-go/well"
 )
 
 func getJSON(ctx context.Context, p string, params map[string]string, data any) error {
-	client := &well.HTTPClient{
-		Client: &http.Client{},
-	}
-
 	req, _ := http.NewRequest("GET", globalParams.endpoint+p, nil)
 	q := req.URL.Query()
 	for k, v := range params {
@@ -22,7 +16,7 @@ func getJSON(ctx context.Context, p string, params map[string]string, data any) 
 	req.URL.RawQuery = q.Encode()
 	req = req.WithContext(ctx)
 
-	resp, err := client.Do(req)
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return err
 	}
@@ -40,10 +34,6 @@ func getJSON(ctx context.Context, p string, params map[string]string, data any) 
 }
 
 func postAction(ctx context.Context, p string, params map[string]string) error {
-	client := &well.HTTPClient{
-		Client: &http.Client{},
-	}
-
 	req, _ := http.NewRequest("POST", globalParams.endpoint+p, nil)
 	q := req.URL.Query()
 	for k, v := range params {
@@ -52,7 +42,7 @@ func postAction(ctx context.Context, p string, params map[string]string) error {
 	req.URL.RawQuery = q.Encode()
 	req = req.WithContext(ctx)
 
-	resp, err := client.Do(req)
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return err
 	}

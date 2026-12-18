@@ -1,12 +1,9 @@
 package cmd
 
 import (
-	"context"
 	"errors"
 	"fmt"
 
-	"github.com/cybozu-go/log"
-	"github.com/cybozu-go/well"
 	"github.com/spf13/cobra"
 )
 
@@ -49,22 +46,14 @@ ACTION
 		}
 		return nil
 	},
-	Run: func(cmd *cobra.Command, args []string) {
+	RunE: func(cmd *cobra.Command, args []string) error {
 		action := args[0]
 		node := args[1]
 		if err := nodeAction(action).valid(); err != nil {
-			log.ErrorExit(err)
+			return err
 		}
 
-		well.Go(func(ctx context.Context) error {
-			err := postAction(ctx, fmt.Sprintf("/nodes/%s/%s", node, action), nil)
-			return err
-		})
-		well.Stop()
-		err := well.Wait()
-		if err != nil {
-			log.ErrorExit(err)
-		}
+		return postAction(cmd.Context(), fmt.Sprintf("/nodes/%s/%s", node, action), nil)
 	},
 }
 

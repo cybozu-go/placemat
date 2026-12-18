@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,8 +9,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cybozu-go/log"
-	"github.com/cybozu-go/well"
 	"github.com/spf13/cobra"
 )
 
@@ -26,50 +23,43 @@ var forwardAddCmd = &cobra.Command{
 		}
 		return nil
 	},
-	Run: func(cmd *cobra.Command, args []string) {
-		well.Go(func(ctx context.Context) error {
-			var forward ForwardSetting
+	RunE: func(cmd *cobra.Command, args []string) error {
+		var forward ForwardSetting
 
-			localPort, err := strconv.Atoi(args[0])
-			if err != nil {
-				return err
-			}
-			forward.LocalPort = localPort
-
-			remotes := strings.Split(args[1], ":")
-			if len(remotes) != 3 {
-				return errors.New("remote spec must be POD:REMOTE_HOST:REMOTE_PORT")
-			}
-			forward.PodName = remotes[0]
-			forward.RemoteHost = remotes[1]
-			remotePort, err := strconv.Atoi(remotes[2])
-			if err != nil {
-				return err
-			}
-			forward.RemotePort = remotePort
-
-			forwardJSON, err := json.Marshal(forward)
-			if err != nil {
-				return err
-			}
-
-			c := exec.CommandContext(ctx,
-				"systemd-run",
-				fmt.Sprintf("--unit=pmctl-forward-%d.service", forward.LocalPort),
-				fmt.Sprintf("--description=%s", forwardJSON),
-				"socat",
-				fmt.Sprintf("tcp-listen:%d,fork,reuseaddr", forward.LocalPort),
-				fmt.Sprintf("exec:ip netns exec %s socat STDIO tcp-connect\\:%s\\:%d,nofork",
-					forward.PodName, forward.RemoteHost, forward.RemotePort))
-			c.Stdout = os.Stdout
-			c.Stderr = os.Stderr
-			return c.Run()
-		})
-		well.Stop()
-		err := well.Wait()
+		localPort, err := strconv.Atoi(args[0])
 		if err != nil {
-			log.ErrorExit(err)
+			return err
 		}
+		forward.LocalPort = localPort
+
+		remotes := strings.Split(args[1], ":")
+		if len(remotes) != 3 {
+			return errors.New("remote spec must be POD:REMOTE_HOST:REMOTE_PORT")
+		}
+		forward.PodName = remotes[0]
+		forward.RemoteHost = remotes[1]
+		remotePort, err := strconv.Atoi(remotes[2])
+		if err != nil {
+			return err
+		}
+		forward.RemotePort = remotePort
+
+		forwardJSON, err := json.Marshal(forward)
+		if err != nil {
+			return err
+		}
+
+		c := exec.CommandContext(cmd.Context(),
+			"systemd-run",
+			fmt.Sprintf("--unit=pmctl-forward-%d.service", forward.LocalPort),
+			fmt.Sprintf("--description=%s", forwardJSON),
+			"socat",
+			fmt.Sprintf("tcp-listen:%d,fork,reuseaddr", forward.LocalPort),
+			fmt.Sprintf("exec:ip netns exec %s socat STDIO tcp-connect\\:%s\\:%d,nofork",
+				forward.PodName, forward.RemoteHost, forward.RemotePort))
+		c.Stdout = os.Stdout
+		c.Stderr = os.Stderr
+		return c.Run()
 	},
 }
 
