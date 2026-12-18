@@ -13,7 +13,6 @@ import (
 	"strconv"
 
 	"github.com/cybozu-go/log"
-	"github.com/cybozu-go/well"
 )
 
 type Cache struct {
@@ -86,11 +85,7 @@ func DownloadData(ctx context.Context, u *url.URL, decomp Decompressor, c *Cache
 	}
 	req = req.WithContext(ctx)
 
-	client := &well.HTTPClient{
-		Client:   &http.Client{},
-		Severity: log.LvDebug,
-	}
-	res, err := client.Do(req)
+	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return err
 	}
