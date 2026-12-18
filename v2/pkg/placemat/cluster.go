@@ -150,7 +150,13 @@ func (c *cluster) Setup(ctx context.Context, r *vm.Runtime) error {
 
 	for _, vm := range c.vms {
 		g.Go(func() error {
-			return vm.Wait()
+			if err := vm.Wait(); err != nil {
+				return err
+			}
+			if gctx.Err() == nil {
+				return fmt.Errorf("QEMU process exited unexpectedly")
+			}
+			return nil
 		})
 	}
 
