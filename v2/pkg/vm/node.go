@@ -7,11 +7,11 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"time"
 
 	"github.com/cybozu-go/log"
-	"github.com/cybozu-go/well"
 
 	"github.com/cybozu-go/placemat/v2/pkg/types"
 	"github.com/cybozu-go/placemat/v2/pkg/util"
@@ -155,7 +155,7 @@ func (n *node) Setup(ctx context.Context, r *Runtime, mtu int, nodeCh chan<- BMC
 
 	qemu := newQemu(n.name, tapInfos, vArgs, n.ignitionFile, n.smp, n.memory, n.numa, n.networkDeviceQueue, n.uefi, n.tpm, n.smbios)
 	c := qemu.command(r)
-	qemuCommand := well.CommandContext(ctx, c[0], c[1:]...)
+	qemuCommand := exec.CommandContext(ctx, c[0], c[1:]...)
 	qemuCommand.Stdout = util.NewColoredLogWriter("qemu", n.name, os.Stdout)
 	qemuCommand.Stderr = util.NewColoredLogWriter("qemu", n.name, os.Stderr)
 
@@ -243,7 +243,8 @@ func createNVRAM(ctx context.Context, p string) error {
 	if !os.IsNotExist(err) {
 		return nil
 	}
-	return well.CommandContext(ctx, "cp", defaultOVMFVarsPath, p).Run()
+	_, err = util.CommandOutput(ctx, "cp", defaultOVMFVarsPath, p)
+	return err
 }
 
 func (n *node) startSWTPM(ctx context.Context, r *Runtime) error {
@@ -264,7 +265,7 @@ func (n *node) startSWTPM(ctx context.Context, r *Runtime) error {
 		"name":   n.name,
 		"socket": r.swtpmSocketPath(n.name),
 	})
-	c := well.CommandContext(ctx, "swtpm", "socket",
+	c := exec.CommandContext(ctx, "swtpm", "socket",
 		"--tpmstate", "dir="+r.swtpmStateDirPath(n.name),
 		"--tpm2",
 		"--ctrl",
@@ -353,7 +354,7 @@ type VM interface {
 }
 
 type vm struct {
-	cmd       *well.LogCmd
+	cmd       *exec.Cmd
 	qmp       string
 	connGuest net.Conn
 	guest     string
