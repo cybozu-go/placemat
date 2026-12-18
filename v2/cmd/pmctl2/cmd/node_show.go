@@ -1,13 +1,10 @@
 package cmd
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"os"
 
-	"github.com/cybozu-go/log"
-	"github.com/cybozu-go/well"
 	"github.com/spf13/cobra"
 
 	"github.com/cybozu-go/placemat/v2/pkg/placemat"
@@ -26,21 +23,14 @@ var nodeShowCmd = &cobra.Command{
 		}
 		return nil
 	},
-	Run: func(cmd *cobra.Command, args []string) {
-		well.Go(func(ctx context.Context) error {
-			node := args[0]
-			var status placemat.NodeStatus
-			err := getJSON(ctx, "/nodes/"+node, nil, &status)
-			if err != nil {
-				return err
-			}
-			return json.NewEncoder(os.Stdout).Encode(status)
-		})
-		well.Stop()
-		err := well.Wait()
+	RunE: func(cmd *cobra.Command, args []string) error {
+		node := args[0]
+		var status placemat.NodeStatus
+		err := getJSON(cmd.Context(), "/nodes/"+node, nil, &status)
 		if err != nil {
-			log.ErrorExit(err)
+			return err
 		}
+		return json.NewEncoder(os.Stdout).Encode(status)
 	},
 }
 
