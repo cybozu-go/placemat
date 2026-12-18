@@ -78,6 +78,7 @@ func StartRedfishServer(ctx context.Context, listener net.Listener, machine Mach
 		return fmt.Errorf("failed to generate certificate: %w", err)
 	}
 
+	defer serv.Close()
 	stop := context.AfterFunc(ctx, func() { serv.Close() })
 	defer stop()
 

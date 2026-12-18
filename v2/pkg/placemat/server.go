@@ -53,6 +53,7 @@ func (s *apiServer) start(ctx context.Context, listener net.Listener) error {
 		ReadTimeout: 30 * time.Second,
 	}
 
+	defer serv.Close()
 	stop := context.AfterFunc(ctx, func() { serv.Close() })
 	defer stop()
 
