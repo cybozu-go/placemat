@@ -169,7 +169,31 @@ var _ = Describe("Placemat", func() {
 
 		By("terminating placemat", func() {
 			_, _ = terminatePlacemat(session)
-			Eventually(session.Exited).Should(BeClosed())
+			Eventually(session).Should(gexec.Exit(1))
+		})
+	})
+
+	It("should stop all VMs and servers when a VM exits unexpectedly", func() {
+		By("launching", func() {
+			session = runPlacemat(clusterYAML)
+			Expect(prepareSSHClients(node1, node2)).NotTo(HaveOccurred())
+		})
+
+		By("killing QEMU of node1", func() {
+			// "[.]" prevents pkill from matching the sudo process running it.
+			_, err := execAtLocal("sudo", "pkill", "-KILL", "-f", "node1[.]qmp")
+			Expect(err).NotTo(HaveOccurred())
+		})
+
+		By("exiting placemat with an error", func() {
+			Eventually(session).Should(gexec.Exit(1))
+		})
+
+		By("stopping QEMU of node2 and the API server", func() {
+			_, err := execAtLocal("pgrep", "-f", "node2[.]qmp")
+			Expect(err).To(HaveOccurred())
+			_, err = pmctl("node", "list")
+			Expect(err).To(HaveOccurred())
 		})
 	})
 })

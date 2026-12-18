@@ -7,11 +7,11 @@ import (
 	"os/exec"
 	"sync/atomic"
 
-	"github.com/cybozu-go/well"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/stmcginnis/gofish"
 	"github.com/stmcginnis/gofish/schemas"
+	"golang.org/x/sync/errgroup"
 )
 
 var _ = Describe("Virtual BMC", func() {
@@ -22,8 +22,13 @@ var _ = Describe("Virtual BMC", func() {
 		Expect(err).NotTo(HaveOccurred())
 
 		machine := &MachineMock{status: PowerStatusOff}
-		env := well.NewEnvironment(context.Background())
-		env.Go(func(ctx context.Context) error {
+		ctx, cancel := context.WithCancel(context.Background())
+		var g errgroup.Group
+		DeferCleanup(func() {
+			cancel()
+			_ = g.Wait()
+		})
+		g.Go(func() error {
 			return StartIPMIServer(ctx, conn, machine)
 		})
 
@@ -143,9 +148,6 @@ var _ = Describe("Virtual BMC", func() {
 
 		// Ensure that power soft went through PowerDown, not the hard-off path.
 		Expect(machine.powerDownCount.Load()).To(BeNumerically(">", 0))
-
-		env.Cancel(nil)
-		_ = env.Wait()
 	})
 
 	It("should turn on and off Machine power via redfish", func() {
@@ -154,8 +156,13 @@ var _ = Describe("Virtual BMC", func() {
 		listener, err := net.ListenTCP("tcp", addr)
 		Expect(err).NotTo(HaveOccurred())
 
-		env := well.NewEnvironment(context.Background())
-		env.Go(func(ctx context.Context) error {
+		ctx, cancel := context.WithCancel(context.Background())
+		var g errgroup.Group
+		DeferCleanup(func() {
+			cancel()
+			_ = g.Wait()
+		})
+		g.Go(func() error {
 			return StartRedfishServer(ctx, listener, &MachineMock{status: PowerStatusOff})
 		})
 
@@ -326,9 +333,6 @@ var _ = Describe("Virtual BMC", func() {
 
 			return nil
 		}).Should(Succeed())
-
-		env.Cancel(nil)
-		_ = env.Wait()
 	})
 })
 

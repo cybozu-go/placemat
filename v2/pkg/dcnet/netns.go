@@ -13,9 +13,9 @@ import (
 	"github.com/containernetworking/plugins/pkg/ns"
 	"github.com/containernetworking/plugins/pkg/utils/sysctl"
 	"github.com/cybozu-go/log"
-	"github.com/cybozu-go/well"
 	"github.com/vishvananda/netlink"
 	"github.com/vishvananda/netns"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/cybozu-go/placemat/v2/pkg/types"
 	"github.com/cybozu-go/placemat/v2/pkg/util"
@@ -189,23 +189,16 @@ func (n *netNS) Setup(ctx context.Context, mtu int, force bool) error {
 	}
 
 	// Run Commands
-	env := well.NewEnvironment(ctx)
+	g, ctx := errgroup.WithContext(ctx)
 	for _, app := range n.apps {
-		env.Go(func(ctx context.Context) error {
-			err := createdNS.Do(func(hostNS ns.NetNS) error {
-				if _, err := util.CommandOutput(ctx, app.command[0], app.command[1:]...); err != nil {
-					return err
-				}
-				return nil
-			})
-			if err != nil {
+		g.Go(func() error {
+			return createdNS.Do(func(hostNS ns.NetNS) error {
+				_, err := util.CommandOutput(ctx, app.command[0], app.command[1:]...)
 				return err
-			}
-			return nil
+			})
 		})
 	}
-	env.Stop()
-	return env.Wait()
+	return g.Wait()
 }
 
 func (n *netNS) createNetNS() (ns.NetNS, error) {
