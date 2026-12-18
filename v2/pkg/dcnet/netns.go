@@ -18,6 +18,7 @@ import (
 	"github.com/vishvananda/netns"
 
 	"github.com/cybozu-go/placemat/v2/pkg/types"
+	"github.com/cybozu-go/placemat/v2/pkg/util"
 )
 
 // NetNS represents a NetworkNamespace resource.
@@ -176,7 +177,7 @@ func (n *netNS) Setup(ctx context.Context, mtu int, force bool) error {
 	err = createdNS.Do(func(hostNS ns.NetNS) error {
 		// Run InitScripts
 		for _, script := range n.initScripts {
-			if err := well.CommandContext(ctx, script).Run(); err != nil {
+			if _, err := util.CommandOutput(ctx, script); err != nil {
 				return fmt.Errorf("failed to run the script %s: %w", script, err)
 			}
 		}
@@ -192,7 +193,7 @@ func (n *netNS) Setup(ctx context.Context, mtu int, force bool) error {
 	for _, app := range n.apps {
 		env.Go(func(ctx context.Context) error {
 			err := createdNS.Do(func(hostNS ns.NetNS) error {
-				if err := well.CommandContext(ctx, app.command[0], app.command[1:]...).Run(); err != nil {
+				if _, err := util.CommandOutput(ctx, app.command[0], app.command[1:]...); err != nil {
 					return err
 				}
 				return nil

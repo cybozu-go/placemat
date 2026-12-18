@@ -3,8 +3,8 @@ package e2e
 import (
 	"context"
 	"fmt"
+	"os/exec"
 
-	"github.com/cybozu-go/well"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/onsi/gomega/gexec"
@@ -35,7 +35,7 @@ var _ = Describe("Virtual BMC", func() {
 		By("serving IPMI2.0", func() {
 			Eventually(func() error {
 				// Power Off
-				ipmipower := well.CommandContext(context.Background(),
+				ipmipower := exec.CommandContext(context.Background(),
 					"ipmipower", "--off", "--wait-until-off", "-u", "cybozu", "-p", "cybozu", "-h", bmc1, "-D", "LAN_2_0")
 				output, err := ipmipower.Output()
 				if err != nil {
@@ -46,7 +46,7 @@ var _ = Describe("Virtual BMC", func() {
 				}
 
 				// Power State
-				ipmipower = well.CommandContext(context.Background(),
+				ipmipower = exec.CommandContext(context.Background(),
 					"ipmipower", "--stat", "-u", "cybozu", "-p", "cybozu", "-h", bmc1, "-D", "LAN_2_0")
 				output, err = ipmipower.Output()
 				if err != nil {
