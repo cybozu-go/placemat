@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"runtime"
@@ -176,7 +177,9 @@ func (n *netNS) Setup(ctx context.Context, mtu int, force bool) error {
 	err = createdNS.Do(func(hostNS ns.NetNS) error {
 		// Run InitScripts
 		for _, script := range n.initScripts {
-			if err := well.CommandContext(ctx, script).Run(); err != nil {
+			cmd := exec.CommandContext(ctx, script)
+			cmd.Stderr = os.Stderr
+			if err := cmd.Run(); err != nil {
 				return fmt.Errorf("failed to run the script %s: %w", script, err)
 			}
 		}
@@ -192,7 +195,9 @@ func (n *netNS) Setup(ctx context.Context, mtu int, force bool) error {
 	for _, app := range n.apps {
 		env.Go(func(ctx context.Context) error {
 			err := createdNS.Do(func(hostNS ns.NetNS) error {
-				if err := well.CommandContext(ctx, app.command[0], app.command[1:]...).Run(); err != nil {
+				cmd := exec.CommandContext(ctx, app.command[0], app.command[1:]...)
+				cmd.Stderr = os.Stderr
+				if err := cmd.Run(); err != nil {
 					return err
 				}
 				return nil

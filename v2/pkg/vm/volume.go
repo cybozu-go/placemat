@@ -7,9 +7,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
-
-	"github.com/cybozu-go/well"
 
 	"github.com/cybozu-go/placemat/v2/pkg/types"
 	"github.com/cybozu-go/placemat/v2/pkg/util"
@@ -190,7 +189,9 @@ func createCoWImageFromBase(ctx context.Context, base, dest string) error {
 		Format string `json:"format"`
 	}
 
-	out, err := well.CommandContext(ctx, "qemu-img", "info", "--output=json", base).Output()
+	cmd := exec.CommandContext(ctx, "qemu-img", "info", "--output=json", base)
+	cmd.Stderr = os.Stderr
+	out, err := cmd.Output()
 	if err != nil {
 		return err
 	}
@@ -203,8 +204,9 @@ func createCoWImageFromBase(ctx context.Context, base, dest string) error {
 		return errors.New("failed to probe file format for " + base)
 	}
 
-	c := well.CommandContext(ctx, "qemu-img", "create", "-f", "qcow2", "-F", info.Format, "-o", "backing_file="+base, dest)
-	return c.Run()
+	cmd = exec.CommandContext(ctx, "qemu-img", "create", "-f", "qcow2", "-F", info.Format, "-o", "backing_file="+base, dest)
+	cmd.Stderr = os.Stderr
+	return cmd.Run()
 }
 
 func (v *imageVolume) prepare(ctx context.Context, c *util.Cache) error {
@@ -239,13 +241,15 @@ func (v *localDSVolume) create(ctx context.Context, dataDir, dataPathLastPart st
 	switch {
 	case os.IsNotExist(err):
 		if v.networkConfig == "" {
-			err := well.CommandContext(ctx, "cloud-localds", vPath, v.userData).Run()
-			if err != nil {
+			cmd := exec.CommandContext(ctx, "cloud-localds", vPath, v.userData)
+			cmd.Stderr = os.Stderr
+			if err := cmd.Run(); err != nil {
 				return nil, err
 			}
 		} else {
-			err := well.CommandContext(ctx, "cloud-localds", vPath, v.userData, "--network-config", v.networkConfig, "--disk-format", "qcow2").Run()
-			if err != nil {
+			cmd := exec.CommandContext(ctx, "cloud-localds", vPath, v.userData, "--network-config", v.networkConfig, "--disk-format", "qcow2")
+			cmd.Stderr = os.Stderr
+			if err := cmd.Run(); err != nil {
 				return nil, err
 			}
 		}
@@ -291,8 +295,9 @@ func (v *rawVolume) create(ctx context.Context, dataDir, dataPathLastPart string
 	_, err = os.Stat(vPath)
 	switch {
 	case os.IsNotExist(err):
-		err = well.CommandContext(ctx, "qemu-img", "create", "-f", string(v.format), vPath, v.size).Run()
-		if err != nil {
+		cmd := exec.CommandContext(ctx, "qemu-img", "create", "-f", string(v.format), vPath, v.size)
+		cmd.Stderr = os.Stderr
+		if err := cmd.Run(); err != nil {
 			return nil, err
 		}
 	case err == nil:
