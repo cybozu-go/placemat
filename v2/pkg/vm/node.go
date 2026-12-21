@@ -243,8 +243,9 @@ func createNVRAM(ctx context.Context, p string) error {
 	if !os.IsNotExist(err) {
 		return nil
 	}
-	_, err = util.CommandOutput(ctx, "cp", defaultOVMFVarsPath, p)
-	return err
+	cmd := exec.CommandContext(ctx, "cp", defaultOVMFVarsPath, p)
+	cmd.Stderr = os.Stderr
+	return cmd.Run()
 }
 
 func (n *node) startSWTPM(ctx context.Context, r *Runtime) error {
