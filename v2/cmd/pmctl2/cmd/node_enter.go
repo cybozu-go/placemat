@@ -50,7 +50,7 @@ var nodeEnterCmd = &cobra.Command{
 		g.Go(func() error {
 			c := exec.CommandContext(ctx, "socat", "UNIX-CONNECT:"+sock, "PTY,link="+pty)
 			c.Stderr = os.Stderr
-			return err
+			return c.Run()
 		})
 
 		g.Go(func() error {
