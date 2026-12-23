@@ -1,16 +1,14 @@
 package cmd
 
 import (
-	"context"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"time"
 
-	"github.com/cybozu-go/log"
-	"github.com/cybozu-go/well"
 	"github.com/spf13/cobra"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/cybozu-go/placemat/v2/pkg/placemat"
 )
@@ -32,47 +30,36 @@ var nodeEnterCmd = &cobra.Command{
 		}
 		return nil
 	},
-	Run: func(cmd *cobra.Command, args []string) {
+	RunE: func(cmd *cobra.Command, args []string) error {
 		node := args[0]
+		var status placemat.NodeStatus
+		err := getJSON(cmd.Context(), "/nodes/"+node, nil, &status)
+		if err != nil {
+			return err
+		}
+		sock := status.SocketPath
+		_, err = os.Stat(sock)
+		if os.IsNotExist(err) {
+			return errors.New(`unable to connect to "` + node + `"`)
+		}
 
-		sockCh := make(chan string)
-		well.Go(func(ctx context.Context) error {
-			var status placemat.NodeStatus
-			err := getJSON(ctx, "/nodes/"+node, nil, &status)
-			if err != nil {
-				return err
-			}
-			sock := status.SocketPath
-			sockCh <- sock
-			return nil
+		pty := ptyPath(node)
+		defer os.Remove(pty)
+
+		g, ctx := errgroup.WithContext(cmd.Context())
+		g.Go(func() error {
+			c := exec.CommandContext(ctx, "socat", "UNIX-CONNECT:"+sock, "PTY,link="+pty)
+			c.Stderr = os.Stderr
+			return c.Run()
 		})
 
-		ptyCh := make(chan string)
-		well.Go(func(ctx context.Context) error {
-			var sock string
+		g.Go(func() error {
+			// wait for creating a pty file
 			select {
-			case sock = <-sockCh:
+			case <-time.After(1 * time.Second):
 			case <-ctx.Done():
 				return ctx.Err()
 			}
-			pty := ptyPath(node)
-			_, err := os.Stat(sock)
-			if os.IsNotExist(err) {
-				return errors.New(`unable to connect to "` + node + `"`)
-			}
-			defer os.Remove(pty)
-			ptyCh <- pty
-			return well.CommandContext(ctx, "socat", "UNIX-CONNECT:"+sock, "PTY,link="+pty).Run()
-		})
-
-		well.Go(func(ctx context.Context) error {
-			var pty string
-			select {
-			case pty = <-ptyCh:
-			case <-ctx.Done():
-				return ctx.Err()
-			}
-			time.Sleep(1 * time.Second) // wait for creating a pty file
 
 			cmd := exec.CommandContext(ctx, "picocom", "-e", "q", pty)
 			cmd.Stdin = os.Stdin
@@ -82,16 +69,19 @@ var nodeEnterCmd = &cobra.Command{
 			if err != nil {
 				return err
 			}
-			return context.Canceled
+			return errDetached
 		})
 
-		well.Stop()
-		err := well.Wait()
-		if err != nil {
-			log.ErrorExit(err)
+		err = g.Wait()
+		if errors.Is(err, errDetached) {
+			return nil
 		}
+		return err
 	},
 }
+
+// errDetached is returned when picocom exits to stop socat.
+var errDetached = errors.New("detached from the console")
 
 func init() {
 	nodeCmd.AddCommand(nodeEnterCmd)
