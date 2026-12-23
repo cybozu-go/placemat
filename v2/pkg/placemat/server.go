@@ -4,9 +4,9 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"time"
 
 	"github.com/cybozu-go/log"
-	"github.com/cybozu-go/well"
 	"github.com/gin-gonic/gin"
 
 	"github.com/cybozu-go/placemat/v2/pkg/types"
@@ -48,25 +48,18 @@ func newAPIServer(cluster *cluster, r *vm.Runtime) *apiServer {
 }
 
 func (s *apiServer) start(ctx context.Context, listener net.Listener) error {
-	serv := &well.HTTPServer{
-		Server: &http.Server{
-			Handler: s.prepareRouter(),
-		},
+	serv := &http.Server{
+		Handler:     s.prepareRouter(),
+		ReadTimeout: 30 * time.Second,
 	}
 
-	go func() {
-		<-ctx.Done()
-		listener.Close()
-		serv.Close()
-	}()
+	defer serv.Close()
+	stop := context.AfterFunc(ctx, func() { serv.Close() })
+	defer stop()
 
 	log.Info("Start Placemat API server", map[string]any{"address": listener.Addr()})
 
-	if err := serv.Serve(listener); err != nil {
-		return err
-	}
-
-	return nil
+	return serv.Serve(listener)
 }
 
 func (s *apiServer) prepareRouter() http.Handler {

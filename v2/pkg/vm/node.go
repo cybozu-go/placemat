@@ -183,7 +183,7 @@ func (n *node) Setup(ctx context.Context, r *Runtime, mtu int, nodeCh chan<- BMC
 		select {
 		case <-time.After(100 * time.Millisecond):
 		case <-ctx.Done():
-			return nil, "", nil
+			return nil, "", ctx.Err()
 		}
 	}
 

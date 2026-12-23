@@ -8,7 +8,7 @@ import (
 	"net"
 
 	"github.com/cybozu-go/log"
-	"github.com/cybozu-go/well"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/cybozu-go/placemat/v2/pkg/dcnet"
 	"github.com/cybozu-go/placemat/v2/pkg/types"
@@ -42,7 +42,7 @@ func NewBMCServer(vms map[string]VM, networks []dcnet.Network, ch <-chan BMCInfo
 }
 
 func (s *bmcServer) Start(ctx context.Context) error {
-	env := well.NewEnvironment(ctx)
+	g, serverCtx := errgroup.WithContext(ctx)
 
 OUTER:
 	for {
@@ -73,8 +73,8 @@ OUTER:
 					"address":   info.bmcAddress,
 				})
 			}
-			env.Go(func(ctx context.Context) error {
-				return virtualbmc.StartIPMIServer(ctx, conn, s.vms[info.serial])
+			g.Go(func() error {
+				return virtualbmc.StartIPMIServer(serverCtx, conn, s.vms[info.serial])
 			})
 
 			// Start Redfish server
@@ -92,17 +92,16 @@ OUTER:
 					"address":   info.bmcAddress,
 				})
 			}
-			env.Go(func(ctx context.Context) error {
-				return virtualbmc.StartRedfishServer(ctx, listener, s.vms[info.serial])
+			g.Go(func() error {
+				return virtualbmc.StartRedfishServer(serverCtx, listener, s.vms[info.serial])
 			})
 
-		case <-ctx.Done():
+		case <-serverCtx.Done():
 			break OUTER
 		}
 	}
 
-	env.Cancel(nil)
-	return env.Wait()
+	return g.Wait()
 }
 
 func (s *bmcServer) addBMCAddrToNetwork(info BMCInfo) error {
